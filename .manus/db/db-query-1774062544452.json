@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO `foods` (`name`, `quantity`, `price`) VALUES \n('カレーライス', 30, 0),\n('おにぎり', 50, 0),\n('みそ汁', 40, 0),\n('フルーツポンチ', 25, 0);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3BBVEQSGh5pmFDu.root --database f29VTenp2Cgdb7CvaN7u7z --execute INSERT INTO `foods` (`name`, `quantity`, `price`) VALUES \n('カレーライス', 30, 0),\n('おにぎり', 50, 0),\n('みそ汁', 40, 0),\n('フルーツポンチ', 25, 0);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1627
+}

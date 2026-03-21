@@ -1,11 +1,10 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, settings, foods, type InsertSettings, type InsertFood } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -17,6 +16,8 @@ export async function getDb() {
   }
   return _db;
 }
+
+// ─── User helpers ───
 
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
@@ -89,4 +90,55 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// ─── Settings helpers ───
+
+export async function getSettings() {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
+  return result.length > 0 ? result[0] : null;
+}
+
+export async function updateSettings(data: Partial<Omit<InsertSettings, "id" | "createdAt" | "updatedAt">>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(settings).set(data).where(eq(settings.id, 1));
+  return getSettings();
+}
+
+// ─── Foods helpers ───
+
+export async function getAllFoods() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(foods).orderBy(foods.createdAt);
+}
+
+export async function getFoodById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(foods).where(eq(foods.id, id)).limit(1);
+  return result.length > 0 ? result[0] : null;
+}
+
+export async function createFood(data: Omit<InsertFood, "id" | "createdAt" | "updatedAt">) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(foods).values(data);
+  const insertId = result[0].insertId;
+  return getFoodById(insertId);
+}
+
+export async function updateFood(id: number, data: Partial<Omit<InsertFood, "id" | "createdAt" | "updatedAt">>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(foods).set(data).where(eq(foods.id, id));
+  return getFoodById(id);
+}
+
+export async function deleteFood(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(foods).where(eq(foods.id, id));
+  return { success: true };
+}
