@@ -82,9 +82,8 @@ export const appRouter = router({
           location: z.string().optional(),
           ownerName: z.string().optional(),
           shopImageUrl: z.string().nullable().optional(),
-          eventDate: z.date().nullable().optional(),
           nextEventDate: z.date().nullable().optional(),
-          stampGoal: z.number().int().min(1).optional(),
+          stampGoal: z.number().int().min(0).optional(),
         })
       )
       .mutation(async ({ input }) => {
@@ -135,6 +134,7 @@ export const appRouter = router({
           name: z.string().min(1).optional(),
           quantity: z.number().int().min(0).optional(),
           price: z.number().int().min(0).optional(),
+          imageUrl: z.string().nullable().optional(),
         })
       )
       .mutation(async ({ input }) => {
@@ -145,6 +145,38 @@ export const appRouter = router({
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
         return deleteFood(input.id);
+      }),
+    // Increment quantity by 1
+    incrementQuantity: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        const food = await getFoodById(input.id);
+        if (!food) throw new TRPCError({ code: "NOT_FOUND", message: "食品が見つかりません" });
+        return updateFood(input.id, { quantity: food.quantity + 1 });
+      }),
+    // Decrement quantity by 1 (min 0)
+    decrementQuantity: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        const food = await getFoodById(input.id);
+        if (!food) throw new TRPCError({ code: "NOT_FOUND", message: "食品が見つかりません" });
+        return updateFood(input.id, { quantity: Math.max(0, food.quantity - 1) });
+      }),
+    // Upload food image
+    uploadImage: adminProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          base64: z.string(),
+          mimeType: z.string(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const ext = input.mimeType.split("/")[1] || "jpg";
+        const key = `food-images/${nanoid()}.${ext}`;
+        const buffer = Buffer.from(input.base64, "base64");
+        const { url } = await storagePut(key, buffer, input.mimeType);
+        return updateFood(input.id, { imageUrl: url });
       }),
   }),
 });

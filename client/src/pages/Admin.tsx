@@ -30,6 +30,8 @@ import {
   Save,
   Image as ImageIcon,
   CalendarDays,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -104,7 +106,6 @@ function SettingsSection({ token }: { token: string }) {
   const [shopName, setShopName] = useState("");
   const [location, setLocation] = useState("");
   const [ownerName, setOwnerName] = useState("");
-  const [eventDate, setEventDate] = useState("");
   const [nextEventDate, setNextEventDate] = useState("");
   const [stampGoal, setStampGoal] = useState(10);
   const [initialized, setInitialized] = useState(false);
@@ -113,11 +114,6 @@ function SettingsSection({ token }: { token: string }) {
     setShopName(settings.shopName || "");
     setLocation(settings.location || "");
     setOwnerName(settings.ownerName || "");
-    setEventDate(
-      settings.eventDate
-        ? new Date(settings.eventDate).toISOString().slice(0, 16)
-        : ""
-    );
     setNextEventDate(
       settings.nextEventDate
         ? new Date(settings.nextEventDate).toISOString().slice(0, 16)
@@ -133,7 +129,6 @@ function SettingsSection({ token }: { token: string }) {
         shopName,
         location,
         ownerName,
-        eventDate: eventDate ? new Date(eventDate) : null,
         nextEventDate: nextEventDate ? new Date(nextEventDate) : null,
         stampGoal,
       });
@@ -250,27 +245,15 @@ function SettingsSection({ token }: { token: string }) {
           <CalendarDays className="h-4 w-4 text-warm-600" />
           <span className="text-sm font-medium">開催日時</span>
         </div>
-        <div className="grid gap-3">
-          <div>
-            <Label htmlFor="eventDate">現在の開催日時</Label>
-            <Input
-              id="eventDate"
-              type="datetime-local"
-              value={eventDate}
-              onChange={(e) => setEventDate(e.target.value)}
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label htmlFor="nextEventDate">次回開催日時</Label>
-            <Input
-              id="nextEventDate"
-              type="datetime-local"
-              value={nextEventDate}
-              onChange={(e) => setNextEventDate(e.target.value)}
-              className="mt-1"
-            />
-          </div>
+        <div>
+          <Label htmlFor="nextEventDate">次回開催日時</Label>
+          <Input
+            id="nextEventDate"
+            type="datetime-local"
+            value={nextEventDate}
+            onChange={(e) => setNextEventDate(e.target.value)}
+            className="mt-1"
+          />
         </div>
 
         <Separator />
@@ -280,16 +263,19 @@ function SettingsSection({ token }: { token: string }) {
           <span className="text-sm font-medium">スタンプ設定</span>
         </div>
         <div>
-          <Label htmlFor="stampGoal">ゴール個数</Label>
+          <Label htmlFor="stampGoal">ゴール個数（0=未設定）</Label>
           <Input
             id="stampGoal"
             type="number"
-            min={1}
+            min={0}
             max={50}
             value={stampGoal}
-            onChange={(e) => setStampGoal(parseInt(e.target.value) || 10)}
+            onChange={(e) => setStampGoal(parseInt(e.target.value) || 0)}
             className="mt-1 w-32"
           />
+          <p className="text-xs text-muted-foreground mt-1">
+            0を設定すると、ユーザー側ではゴール表示が非表示になります
+          </p>
         </div>
 
         <Button
@@ -311,6 +297,9 @@ function FoodsSection({ token }: { token: string }) {
   const createMutation = trpc.foods.create.useMutation();
   const updateMutation = trpc.foods.update.useMutation();
   const deleteMutation = trpc.foods.delete.useMutation();
+  const incrementMutation = trpc.foods.incrementQuantity.useMutation();
+  const decrementMutation = trpc.foods.decrementQuantity.useMutation();
+  const uploadImageMutation = trpc.foods.uploadImage.useMutation();
 
   const [showDialog, setShowDialog] = useState(false);
   const [editingFood, setEditingFood] = useState<{
@@ -371,6 +360,47 @@ function FoodsSection({ token }: { token: string }) {
     }
   };
 
+  const handleIncrement = async (id: number) => {
+    try {
+      await incrementMutation.mutateAsync({ id });
+      refetch();
+    } catch {
+      toast.error("更新に失敗しました");
+    }
+  };
+
+  const handleDecrement = async (id: number) => {
+    try {
+      await decrementMutation.mutateAsync({ id });
+      refetch();
+    } catch {
+      toast.error("更新に失敗しました");
+    }
+  };
+
+  const handleImageUpload = async (foodId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("ファイルサイズは5MB以下にしてください");
+      return;
+    }
+
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = (reader.result as string).split(",")[1];
+        await uploadImageMutation.mutateAsync({ id: foodId, base64, mimeType: file.type });
+        toast.success("画像をアップロードしました");
+        refetch();
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      toast.error("アップロードに失敗しました");
+    }
+  };
+
   return (
     <>
       <Card className="shadow-sm">
@@ -392,40 +422,98 @@ function FoodsSection({ token }: { token: string }) {
         </CardHeader>
         <CardContent>
           {foods && foods.length > 0 ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {foods.map((food) => (
                 <div
                   key={food.id}
-                  className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg"
+                  className="p-3 bg-secondary/50 rounded-lg space-y-2"
                 >
-                  <div>
-                    <p className="font-medium text-sm">{food.name}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <Badge variant="secondary" className="text-xs">
-                        数量: {food.quantity}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        {food.price === 0 ? "無料" : `¥${food.price.toLocaleString()}`}
-                      </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <p className="font-medium text-sm">{food.name}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Badge variant="secondary" className="text-xs">
+                          のこり {food.quantity} 食
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {food.price === 0 ? "無料" : `¥${food.price.toLocaleString()}`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDecrement(food.id)}
+                        className="h-8 w-8 p-0"
+                        disabled={decrementMutation.isPending}
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleIncrement(food.id)}
+                        className="h-8 w-8 p-0"
+                        disabled={incrementMutation.isPending}
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEdit(food)}
+                        className="h-8 w-8 p-0"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDelete(food.id)}
+                        className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEdit(food)}
-                      className="h-8 w-8 p-0"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDelete(food.id)}
-                      className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                  {/* Food Image */}
+                  <div className="flex items-center gap-2">
+                    {food.imageUrl ? (
+                      <img
+                        src={food.imageUrl}
+                        alt={food.name}
+                        className="h-12 w-12 rounded object-cover border"
+                      />
+                    ) : (
+                      <div className="h-12 w-12 rounded bg-muted flex items-center justify-center border">
+                        <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    )}
+                    <label className="flex-1">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(food.id, e)}
+                        disabled={uploadImageMutation.isPending}
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={(e) => {
+                          const input = (e.currentTarget.parentElement as HTMLElement)?.querySelector(
+                            'input[type="file"]'
+                          ) as HTMLInputElement;
+                          input?.click();
+                        }}
+                        disabled={uploadImageMutation.isPending}
+                      >
+                        <Upload className="h-3 w-3 mr-1" />
+                        {uploadImageMutation.isPending ? "中..." : "画像"}
+                      </Button>
+                    </label>
                   </div>
                 </div>
               ))}

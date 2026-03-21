@@ -45,6 +45,7 @@ export const foods = mysqlTable("foods", {
   name: varchar("name", { length: 255 }).notNull(),
   quantity: int("quantity").notNull().default(0),
   price: int("price").notNull().default(0),
+  imageUrl: text("imageUrl"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
