@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { InsertUser, users, settings, foods, type InsertSettings, type InsertFood } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
@@ -8,7 +9,8 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const client = postgres(process.env.DATABASE_URL);
+      _db = drizzle(client);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -69,9 +71,14 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       updateSet.lastSignedIn = new Date();
     }
 
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
+    // PostgreSQL upsert pattern
+    const existing = await db.select().from(users).where(eq(users.openId, user.openId)).limit(1);
+    
+    if (existing.length > 0) {
+      await db.update(users).set(updateSet).where(eq(users.openId, user.openId));
+    } else {
+      await db.insert(users).values(values);
+    }
   } catch (error) {
     console.error("[Database] Failed to upsert user:", error);
     throw error;
@@ -124,9 +131,8 @@ export async function getFoodById(id: number) {
 export async function createFood(data: Omit<InsertFood, "id" | "createdAt" | "updatedAt">) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(foods).values(data);
-  const insertId = result[0].insertId;
-  return getFoodById(insertId);
+  const result = await db.insert(foods).values(data).returning();
+  return result.length > 0 ? result[0] : null;
 }
 
 export async function updateFood(id: number, data: Partial<Omit<InsertFood, "id" | "createdAt" | "updatedAt">>) {

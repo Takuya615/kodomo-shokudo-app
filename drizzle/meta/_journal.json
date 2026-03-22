@@ -1,26 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1774061928868,
-      "tag": "0000_confused_skrulls",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1774062521952,
-      "tag": "0001_bumpy_falcon",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1774101053479,
-      "tag": "0002_curious_proudstar",
+      "version": "7",
+      "when": 1774182237669,
+      "tag": "0000_dazzling_shockwave",
       "breakpoints": true
     }
   ]
