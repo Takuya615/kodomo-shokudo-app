@@ -1,24 +1,4 @@
-import { integer, text, timestamp, varchar, pgTable, pgEnum } from "drizzle-orm/pg-core";
-
-/**
- * Core user table backing auth flow.
- */
-export const roleEnum = pgEnum("role", ["user", "admin"]);
-
-export const users = pgTable("users", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  openId: varchar("openId", { length: 64 }).notNull().unique(),
-  name: text("name"),
-  email: varchar("email", { length: 320 }),
-  loginMethod: varchar("loginMethod", { length: 64 }),
-  role: roleEnum("role").default("user").notNull(),
-  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
-});
-
-export type User = typeof users.$inferSelect;
-export type InsertUser = typeof users.$inferInsert;
+import { integer, text, timestamp, varchar, pgTable } from "drizzle-orm/pg-core";
 
 /**
  * Settings table - single row for shop configuration

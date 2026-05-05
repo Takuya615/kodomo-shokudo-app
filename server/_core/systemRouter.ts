@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { notifyOwner } from "./notification";
-import { adminProcedure, publicProcedure, router } from "./trpc";
+import { passwordAdminProcedure } from "./passwordAdminProcedure";
+import { publicProcedure, router } from "./trpc";
 
 export const systemRouter = router({
   health: publicProcedure
@@ -13,7 +14,7 @@ export const systemRouter = router({
       ok: true,
     })),
 
-  notifyOwner: adminProcedure
+  notifyOwner: passwordAdminProcedure
     .input(
       z.object({
         title: z.string().min(1, "title is required"),

@@ -1,6 +1,5 @@
-import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
+import { passwordAdminProcedure } from "./_core/passwordAdminProcedure";
 import { publicProcedure, router } from "./_core/trpc";
 import { ENV } from "./_core/env";
 import { z } from "zod";
@@ -17,30 +16,11 @@ import { storagePut } from "./storage";
 import { nanoid } from "nanoid";
 import { TRPCError } from "@trpc/server";
 
-// Admin password verification middleware
-const adminProcedure = publicProcedure.use(async ({ ctx, next }) => {
-  const adminToken = ctx.req.headers["x-admin-token"] as string | undefined;
-  if (!adminToken || adminToken !== ENV.adminPassword) {
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: "管理者パスワードが正しくありません",
-    });
-  }
-  return next({ ctx });
-});
+const adminProcedure = passwordAdminProcedure;
 
 export const appRouter = router({
   system: systemRouter,
-  auth: router({
-    me: publicProcedure.query((opts) => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return { success: true } as const;
-    }),
-  }),
 
-  // Admin authentication
   admin: router({
     login: publicProcedure
       .input(z.object({ password: z.string() }))
@@ -55,7 +35,6 @@ export const appRouter = router({
       }),
   }),
 
-  // Settings (public read, admin write)
   settings: router({
     get: publicProcedure.query(async () => {
       const s = await getSettings();
@@ -106,7 +85,6 @@ export const appRouter = router({
       }),
   }),
 
-  // Foods (public read, admin write)
   foods: router({
     list: publicProcedure.query(async () => {
       return getAllFoods();
@@ -146,23 +124,28 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         return deleteFood(input.id);
       }),
-    // Increment quantity by 1
     incrementQuantity: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
         const food = await getFoodById(input.id);
-        if (!food) throw new TRPCError({ code: "NOT_FOUND", message: "食品が見つかりません" });
+        if (!food)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "食品が見つかりません",
+          });
         return updateFood(input.id, { quantity: food.quantity + 1 });
       }),
-    // Decrement quantity by 1 (min 0)
     decrementQuantity: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
         const food = await getFoodById(input.id);
-        if (!food) throw new TRPCError({ code: "NOT_FOUND", message: "食品が見つかりません" });
+        if (!food)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "食品が見つかりません",
+          });
         return updateFood(input.id, { quantity: Math.max(0, food.quantity - 1) });
       }),
-    // Upload food image
     uploadImage: adminProcedure
       .input(
         z.object({

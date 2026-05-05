@@ -42,8 +42,6 @@ vi.mock("./db", () => ({
     id: 1, name: "カレー更新", quantity: 25, price: 0, createdAt: new Date(), updatedAt: new Date(),
   }),
   deleteFood: vi.fn().mockResolvedValue({ success: true }),
-  upsertUser: vi.fn(),
-  getUserByOpenId: vi.fn(),
 }));
 
 // Mock storage

@@ -1,6 +1,6 @@
 # Supabase + Vercel セットアップガイド
 
-このガイドでは、こども食堂アプリを Supabase（PostgreSQL）と Vercel でセットアップする手順を説明します。
+このガイドでは、こども食堂アプリを Supabase（PostgreSQL + Storage）と Vercel でセットアップする手順を説明します。
 
 ---
 
@@ -36,10 +36,9 @@ https://app.supabase.com にアクセスしてログインします。
 Supabase ダッシュボード → **「SQL Editor」** → **「New Query」**
 
 ### 2.2 以下の SQL を実行
-```sql
--- Create ENUM type for roles
-CREATE TYPE "public"."role" AS ENUM('user', 'admin');
+（エンドユーザー用の `users` テーブルは作成しません。Drizzle のマイグレーションのみ利用する場合は `pnpm db:push` でも同様の状態にできます。）
 
+```sql
 -- Create foods table
 CREATE TABLE "foods" (
   "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "foods_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -65,55 +64,61 @@ CREATE TABLE "settings" (
   "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 
--- Create users table
-CREATE TABLE "users" (
-  "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "users_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-  "openId" varchar(64) NOT NULL,
-  "name" text,
-  "email" varchar(320),
-  "loginMethod" varchar(64),
-  "role" "role" DEFAULT 'user' NOT NULL,
-  "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
-  "updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
-  "lastSignedIn" timestamp with time zone DEFAULT now() NOT NULL,
-  CONSTRAINT "users_openId_unique" UNIQUE("openId")
-);
-
 -- Insert initial settings row
 INSERT INTO "settings" ("id", "shopName", "location", "ownerName", "stampGoal")
 VALUES (1, 'こども食堂', '', '', 10);
 ```
+
+既存のデータベースに旧 `users` テーブルと `role` 型がある場合は、リポジトリの [drizzle/0001_remove_users.sql](drizzle/0001_remove_users.sql) を実行するか、同等の `DROP TABLE "users"; DROP TYPE "public"."role";` を適用してください。
 
 ### 2.3 実行完了を確認
 「Run」ボタンをクリックして、エラーなく実行されることを確認します。
 
 ---
 
-## ステップ 3: データベース接続文字列を取得
+## ステップ 3: Supabase Storage（画像）
 
-### 3.1 接続文字列を確認
+アプリは店舗・メニュー画像を **Supabase Storage** に保存し、公開 URL を Postgres の `shopImageUrl` / `imageUrl` に保存します。
+
+1. Supabase ダッシュボード → **「Storage」** → **「New bucket」**
+2. **Bucket name**: `media`（アプリのデフォルト。変更する場合は環境変数 `SUPABASE_STORAGE_BUCKET` を合わせる）
+3. **Public bucket** を有効にする（または公開読み取りポリシーを Storage Policies で付与）
+4. **Policies**: 匿名の **SELECT**（読み取り）を許可し、**INSERT/UPDATE/DELETE** はサービスロール経由のみ（サーバーが `SUPABASE_SERVICE_ROLE_KEY` でアップロード）
+
+---
+
+## ステップ 4: データベース接続文字列を取得
+
+### 4.1 接続文字列を確認
 1. Supabase ダッシュボード → **「Settings」** → **「Database」**
 2. **「Connection string」** セクションを探す
 3. **「URI」** タブを選択
 4. 接続文字列をコピー（例: `postgresql://postgres:password@...`）
 
-### 3.2 パスワードを置き換え
-コピーした接続文字列内の `[YOUR-PASSWORD]` を、ステップ 1.3 で設定したパスワードに置き換えます。
+### 4.2 パスワードを置き換え
+コピーした接続文字列内の `[YOUR-PASSWORD]` を、ステップ 1.2 で設定したパスワードに置き換えます。
+
+### 4.3 API 用キー
+1. **「Settings」** → **「API」**
+2. **Project URL** を `SUPABASE_URL` に使用
+3. **service_role** キー（秘密）を `SUPABASE_SERVICE_ROLE_KEY` に使用（クライアントや Git に含めない）
 
 ---
 
-## ステップ 4: ローカル開発環境をセットアップ（オプション）
+## ステップ 5: ローカル開発環境をセットアップ（オプション）
 
-### 4.1 `.env.local` ファイルを作成
+### 5.1 `.env.local` ファイルを作成
 プロジェクトルートに `.env.local` ファイルを作成し、以下を追加：
 
 ```
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@db.REGION.supabase.co:5432/postgres
-JWT_SECRET=your-random-secret-key-here
 ADMIN_PASSWORD=admin123
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-secret
+SUPABASE_STORAGE_BUCKET=media
 ```
 
-### 4.2 ローカルで起動
+### 5.2 ローカルで起動
 ```bash
 pnpm dev
 ```
@@ -122,59 +127,60 @@ pnpm dev
 
 ---
 
-## ステップ 5: Vercel にデプロイ
+## ステップ 6: Vercel にデプロイ
 
-### 5.1 Vercel にログイン
+本リポジトリは **Vite クライアント + Express（tRPC）** をビルドし、本番では [api/index.ts](api/index.ts) が Express アプリをエクスポートします。[vercel.json](vercel.json) の **rewrites** で全リクエストを `/api` のサーバーレス関数に渡し、同一プロセスで静的ファイル（`dist/public`）と `/api/trpc` を配信します。
+
+### 6.1 Vercel にログイン
 https://vercel.com にアクセスしてログインします。
 
-### 5.2 プロジェクトをインポート
+### 6.2 プロジェクトをインポート
 1. **「Add New...」** → **「Project」**
 2. GitHub リポジトリを選択（`kodomo-shokudo-app`）
 3. **「Import」** をクリック
 
-### 5.3 環境変数を設定
+### 6.3 環境変数を設定
 **「Environment Variables」** セクションで以下を追加：
 
 | 変数名 | 値 | 説明 |
 |--------|-----|------|
 | `DATABASE_URL` | Supabase の接続文字列 | PostgreSQL 接続文字列 |
-| `JWT_SECRET` | ランダムな長い文字列 | セッション署名用秘密鍵 |
-| `ADMIN_PASSWORD` | 任意のパスワード | 管理画面ログイン用 |
+| `ADMIN_PASSWORD` | 任意の強いパスワード | 管理画面の共有シークレット（`x-admin-token`） |
+| `SUPABASE_URL` | Project URL | Supabase ダッシュボード → Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | service_role キー | サーバー専用。絶対に公開しない |
+| `SUPABASE_STORAGE_BUCKET` | 省略時 `media` | Storage のバケット名 |
 
-**例:**
-```
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@db.REGION.supabase.co:5432/postgres
-JWT_SECRET=your-random-secret-key-here
-ADMIN_PASSWORD=your-admin-password
-```
+### 6.4 ビルドとタイムアウト
+- **Build Command**: `pnpm build`（`vite build` で `dist/public`、`esbuild` で `dist/index.js` を生成）
+- サーバーレス関数の **実行時間上限**（画像アップロードなど）に注意してください。大きなペイロードは `api` の `maxDuration` をプランに応じて調整するか、クライアントからの直接アップロード（署名付き URL）へ拡張できます。
 
-### 5.4 デプロイを開始
+### 6.5 デプロイを開始
 **「Deploy」** ボタンをクリックしてデプロイを開始します。
 
-### 5.5 デプロイ完了を確認
+### 6.6 デプロイ完了を確認
 デプロイが完了すると、Vercel が自動的に本番 URL を生成します。
 例: `https://kodomo-shokudo-app.vercel.app`
 
 ---
 
-## ステップ 6: デプロイ後の初期設定
+## ステップ 7: デプロイ後の初期設定
 
-### 6.1 管理画面にアクセス
+### 7.1 管理画面にアクセス
 本番 URL の `/admin` にアクセス：
 ```
 https://your-domain.vercel.app/admin
 ```
 
-### 6.2 管理者パスワードでログイン
-ステップ 5.3 で設定した `ADMIN_PASSWORD` を入力します。
+### 7.2 管理者パスワードでログイン
+ステップ 6.3 で設定した `ADMIN_PASSWORD` を入力します。
 
-### 6.3 店舗情報を設定
+### 7.3 店舗情報を設定
 - 店名
 - 開催場所
 - 代表者氏名
 - 次回開催日時
 - スタンプゴール数
-- 店舗画像
+- 店舗画像（Supabase Storage に保存されます）
 
 ---
 
@@ -193,20 +199,16 @@ https://your-domain.vercel.app/admin
 
 ### ファイルアップロードが失敗する場合
 
-Supabase Storage の設定が必要です：
-
-1. Supabase ダッシュボード → **「Storage」**
-2. **「Create new bucket」** をクリック
-3. Bucket name: `shop-images`
-4. **「Create bucket」** をクリック
-5. **「Policies」** タブで公開アクセスを許可
+1. バケット名が `SUPABASE_STORAGE_BUCKET`（未設定時は `media`）と一致しているか
+2. `SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY` が Vercel に設定されているか
+3. Storage の RLS / ポリシーでサービスロール経由のアップロードが拒否されていないか
 
 ---
 
 ## セキュリティに関する注意
 
-- **本番環境では必ず強力なパスワードを使用してください**
-- **JWT_SECRET と ADMIN_PASSWORD は絶対に公開しないでください**
+- **本番環境では必ず強力な `ADMIN_PASSWORD` を使用してください**
+- **`SUPABASE_SERVICE_ROLE_KEY` と `ADMIN_PASSWORD` は絶対に公開しないでください**
 - **Supabase の Database Password は安全に保管してください**
 - **環境変数は Vercel ダッシュボードでのみ設定し、コミットしないでください**
 
@@ -231,4 +233,4 @@ Supabase Storage の設定が必要です：
 
 ---
 
-**セットアップ完了おめでとうございます！🎉**
+**セットアップ完了おめでとうございます。**
