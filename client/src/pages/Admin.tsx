@@ -280,7 +280,7 @@ function SettingsSection({ token }: { token: string }) {
 
         <Button
           onClick={handleSave}
-          className="w-full bg-warm-600 hover:bg-warm-700 text-white"
+          className="w-full bg-warm-600 hover:bg-warm-700 text-black"
           disabled={updateMutation.isPending}
         >
           <Save className="h-4 w-4 mr-1.5" />
